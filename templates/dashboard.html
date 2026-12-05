@@ -1,0 +1,291 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CloudWatch Pro | Monitoring Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 30px;
+            background: #0b1120;
+            color: #f8fafc;
+            font-family: Arial, sans-serif;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        h1 {
+            color: #38bdf8;
+            margin-bottom: 5px;
+        }
+
+        .status {
+            background: #1e293b;
+            padding: 12px 18px;
+            border-radius: 10px;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 20px;
+            margin-top: 35px;
+        }
+
+        .card, .graph, .alerts-box {
+            background: #172338;
+            padding: 25px;
+            border: 1px solid #293b55;
+            border-radius: 15px;
+        }
+
+        .card h3 {
+            color: #94a3b8;
+        }
+
+        .value {
+            font-size: 38px;
+            font-weight: bold;
+            color: #38bdf8;
+        }
+
+        .health-card {
+            margin-top: 20px;
+            text-align: center;
+        }
+
+        #health {
+            font-size: 28px;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+
+        .graph {
+            margin-top: 30px;
+        }
+
+        .alerts-box {
+            margin-top: 25px;
+        }
+
+        #alerts {
+            color: #fbbf24;
+            line-height: 2;
+        }
+
+        footer {
+            color: #94a3b8;
+            text-align: center;
+            margin-top: 30px;
+        }
+
+        @media(max-width: 600px) {
+            body {
+                padding: 15px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <div>
+        <h1>CloudWatch Pro</h1>
+        <p>Live Server Monitoring System</p>
+    </div>
+
+    <div class="status">
+        <span id="connection">Connecting...</span>
+        <p id="lastUpdated">Last updated: --</p>
+    </div>
+</header>
+
+<div class="container">
+
+    <div class="card">
+        <h3>CPU Usage</h3>
+        <div class="value" id="cpu">--%</div>
+    </div>
+
+    <div class="card">
+        <h3>RAM Usage</h3>
+        <div class="value" id="ram">--%</div>
+    </div>
+
+    <div class="card">
+        <h3>Disk Usage</h3>
+        <div class="value" id="disk">--%</div>
+    </div>
+
+</div>
+
+<div class="card health-card">
+    <h2>Server Health</h2>
+    <div id="health">Checking...</div>
+</div>
+
+<div class="alerts-box">
+    <h2>System Alerts</h2>
+    <ul id="alerts">
+        <li>Checking system...</li>
+    </ul>
+</div>
+
+<div class="graph">
+    <h2>Live Performance History</h2>
+    <canvas id="performanceChart"></canvas>
+</div>
+
+<footer>
+    CloudWatch Pro | Real-Time Server Monitoring
+</footer>
+
+<script>
+
+const labels = [];
+
+const chart = new Chart(
+    document.getElementById("performanceChart"),
+    {
+        type: "line",
+
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: "CPU %",
+                    data: [],
+                    borderColor: "#38bdf8",
+                    tension: 0.3
+                },
+                {
+                    label: "RAM %",
+                    data: [],
+                    borderColor: "#f59e0b",
+                    tension: 0.3
+                },
+                {
+                    label: "Disk %",
+                    data: [],
+                    borderColor: "#22c55e",
+                    tension: 0.3
+                }
+            ]
+        },
+
+        options: {
+            responsive: true,
+            animation: false,
+            scales: {
+                y: {
+                    min: 0,
+                    max: 100,
+                    ticks: {
+                        color: "#cbd5e1"
+                    }
+                },
+                x: {
+                    ticks: {
+                        color: "#cbd5e1"
+                    }
+                }
+            }
+        }
+    }
+);
+
+async function updateStats() {
+
+    const connection = document.getElementById("connection");
+    const health = document.getElementById("health");
+
+    try {
+
+        const response = await fetch("/api/stats");
+
+        if (!response.ok) {
+            throw new Error("API connection failed");
+        }
+
+        const data = await response.json();
+
+        document.getElementById("cpu").textContent = data.cpu + "%";
+        document.getElementById("ram").textContent = data.ram + "%";
+        document.getElementById("disk").textContent = data.disk + "%";
+
+        health.textContent = data.health;
+
+        health.style.color =
+            data.health === "Healthy" ? "#22c55e" :
+            data.health === "Warning" ? "#fbbf24" :
+            "#ef4444";
+
+        connection.textContent = "● Connected";
+        connection.style.color = "#22c55e";
+
+        document.getElementById("lastUpdated").textContent =
+            "Last updated: " + new Date().toLocaleTimeString();
+
+        const alertList = document.getElementById("alerts");
+        alertList.replaceChildren();
+
+        if (!data.alerts || data.alerts.length === 0) {
+            const item = document.createElement("li");
+            item.textContent = "All systems operating normally";
+            alertList.appendChild(item);
+        } else {
+            data.alerts.forEach(message => {
+                const item = document.createElement("li");
+                item.textContent = message;
+                alertList.appendChild(item);
+            });
+        }
+
+        labels.push(new Date().toLocaleTimeString());
+
+        chart.data.datasets[0].data.push(data.cpu);
+        chart.data.datasets[1].data.push(data.ram);
+        chart.data.datasets[2].data.push(data.disk);
+
+        if (labels.length > 20) {
+            labels.shift();
+
+            chart.data.datasets.forEach(dataset => {
+                dataset.data.shift();
+            });
+        }
+
+        chart.update();
+
+    } catch (error) {
+
+        connection.textContent = "● Disconnected";
+        connection.style.color = "#ef4444";
+
+        health.textContent = "Connection Error";
+        health.style.color = "#ef4444";
+    }
+}
+
+updateStats();
+setInterval(updateStats, 3000);
+
+</script>
+
+</body>
+</html>
